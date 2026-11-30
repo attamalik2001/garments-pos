@@ -105,3 +105,16 @@ export function buildItemSummary(
 export function computeTotalStock(sizeStock: Record<string, number>): number {
   return Object.values(sizeStock).reduce((sum, n) => sum + clampInt(n, 0, 10000), 0);
 }
+
+export function resolveAssetUrl(url: string): string {
+  if (!url) return '';
+  if (/^https?:\/\//i.test(url) || url.startsWith('data:') || url.startsWith('blob:')) {
+    return url;
+  }
+  const base = import.meta.env.BASE_URL || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  if (url.startsWith('/')) {
+    return `${normalizedBase}${url.slice(1)}`;
+  }
+  return url;
+}

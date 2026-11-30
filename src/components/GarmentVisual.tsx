@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { GarmentCategory } from '../types';
+import { resolveAssetUrl } from '../lib/validation';
 
 interface GarmentVisualProps {
   imageUrl?: string;
@@ -140,7 +141,7 @@ export function GarmentVisual({
     return (
       <div className={`relative overflow-hidden bg-[#dfe3e7] ${className}`}>
         <img
-          src={imageUrl}
+          src={resolveAssetUrl(imageUrl)}
           alt={`${name} in ${color}`}
           referrerPolicy="no-referrer"
           loading="lazy"

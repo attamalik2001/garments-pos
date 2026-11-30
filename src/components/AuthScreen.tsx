@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { signInWithPopup } from 'firebase/auth';
 import { ArrowRight, CheckCircle2, Layers, ReceiptText, Shirt } from 'lucide-react';
 import { auth, googleProvider } from '../lib/firebase';
+import { resolveAssetUrl } from '../lib/validation';
 
 export function AuthScreen() {
   const [signingIn, setSigningIn] = useState(false);
@@ -90,7 +91,7 @@ export function AuthScreen() {
           <div className="grid grid-cols-2 gap-4">
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
               <img
-                src="/src/assets/images/garment_chore_jacket_1796060148446.jpg"
+                src={resolveAssetUrl('/src/assets/images/garment_chore_jacket_1796060148446.jpg')}
                 alt="Olive heavyweight twill chore jacket"
                 referrerPolicy="no-referrer"
                 className="aspect-[4/3] w-full object-cover"
@@ -110,7 +111,7 @@ export function AuthScreen() {
 
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
               <img
-                src="/src/assets/images/garment_oxford_shirt_1796060148676.jpg"
+                src={resolveAssetUrl('/src/assets/images/garment_oxford_shirt_1796060148676.jpg')}
                 alt="White organic cotton Oxford shirt"
                 referrerPolicy="no-referrer"
                 className="aspect-[4/3] w-full object-cover"
@@ -130,7 +131,7 @@ export function AuthScreen() {
 
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
               <img
-                src="/src/assets/images/garment_selvedge_denim_1796060148523.jpg"
+                src={resolveAssetUrl('/src/assets/images/garment_selvedge_denim_1796060148523.jpg')}
                 alt="Indigo raw selvedge denim"
                 referrerPolicy="no-referrer"
                 className="aspect-[4/3] w-full object-cover"
@@ -150,7 +151,7 @@ export function AuthScreen() {
 
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
               <img
-                src="/src/assets/images/garment_linen_dress_1796060150360.jpg"
+                src={resolveAssetUrl('/src/assets/images/garment_linen_dress_1796060150360.jpg')}
                 alt="Slate blue belted midi linen dress"
                 referrerPolicy="no-referrer"
                 className="aspect-[4/3] w-full object-cover"
