@@ -1,0 +1,878 @@
+{
+  "entities": {
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Shop profile, tax rate, currency, and receipt settings owned by the authenticated store owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "taxRate": {
+          "type": "number",
+          "description": "Sales tax percentage between 0 and 30"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["$", "€", "£", "₹", "₱", "¥", "A$", "C$", "PKR"],
+          "maxLength": 4
+        },
+        "receiptFooter": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "lowStockThreshold": {
+          "type": "number",
+          "description": "Default unit threshold for low-stock warnings"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "storeName",
+        "address",
+        "phone",
+        "taxRate",
+        "currency",
+        "receiptFooter",
+        "lowStockThreshold",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Garment": {
+      "title": "Garment",
+      "description": "A garment style in the retail inventory with size-level stock tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9\\-_]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Tops", "Bottoms", "Outerwear", "Dresses", "Accessories"],
+          "maxLength": 32
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "price": {
+          "type": "number"
+        },
+        "cost": {
+          "type": "number"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "lowStockThreshold": {
+          "type": "number"
+        },
+        "sizes": {
+          "type": "array",
+          "description": "Ordered list of available size labels (1 to 12 sizes)"
+        },
+        "sizeStock": {
+          "type": "object",
+          "description": "Map of size label to non-negative integer stock quantity"
+        },
+        "totalStock": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "sku",
+        "name",
+        "category",
+        "color",
+        "price",
+        "cost",
+        "imageUrl",
+        "lowStockThreshold",
+        "sizes",
+        "sizeStock",
+        "totalStock",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A completed or refunded retail POS sales transaction.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "receiptNumber": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "refunded"],
+          "maxLength": 16
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["cash", "card", "mobile", "credit"],
+          "maxLength": 16
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "discountType": {
+          "type": "string",
+          "enum": ["none", "percent", "fixed"],
+          "maxLength": 16
+        },
+        "discountValue": {
+          "type": "number"
+        },
+        "discountAmount": {
+          "type": "number"
+        },
+        "taxRate": {
+          "type": "number"
+        },
+        "taxAmount": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "amountTendered": {
+          "type": "number"
+        },
+        "changeDue": {
+          "type": "number"
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "itemSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "totalCost": {
+          "type": "number",
+          "description": "Total cost of goods sold (COGS) for the transaction"
+        },
+        "grossProfit": {
+          "type": "number",
+          "description": "Gross profit (subtotal - discountAmount - totalCost)"
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "receiptNumber",
+        "status",
+        "paymentMethod",
+        "subtotal",
+        "discountType",
+        "discountValue",
+        "discountAmount",
+        "taxRate",
+        "taxAmount",
+        "total",
+        "amountTendered",
+        "changeDue",
+        "itemCount",
+        "itemSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TransactionLineItem": {
+      "title": "TransactionLineItem",
+      "description": "An individual garment size line item belonging to a parent transaction.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "transactionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "garmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9\\-_]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "size": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "qty": {
+          "type": "number"
+        },
+        "unitPrice": {
+          "type": "number"
+        },
+        "unitCost": {
+          "type": "number"
+        },
+        "lineTotal": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "transactionId",
+        "garmentId",
+        "sku",
+        "name",
+        "size",
+        "color",
+        "qty",
+        "unitPrice",
+        "lineTotal",
+        "createdAt"
+      ]
+    },
+    "HeldOrder": {
+      "title": "HeldOrder",
+      "description": "A parked or fitting-room cart saved for quick recall at the POS register.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "itemSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "label",
+        "itemCount",
+        "subtotal",
+        "itemSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HeldOrderLineItem": {
+      "title": "HeldOrderLineItem",
+      "description": "An individual garment size line item inside a parked POS order.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "garmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9\\-_]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "size": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "qty": {
+          "type": "number"
+        },
+        "unitPrice": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "orderId",
+        "garmentId",
+        "sku",
+        "name",
+        "size",
+        "color",
+        "qty",
+        "unitPrice",
+        "createdAt"
+      ]
+    },
+    "LedgerParty": {
+      "title": "LedgerParty",
+      "description": "A customer or supplier account with running balance and totals.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["customer", "supplier"],
+          "maxLength": 16
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "balance": {
+          "type": "number"
+        },
+        "totalBilled": {
+          "type": "number"
+        },
+        "totalPaid": {
+          "type": "number"
+        },
+        "entryCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "type",
+        "name",
+        "phone",
+        "address",
+        "notes",
+        "balance",
+        "totalBilled",
+        "totalPaid",
+        "entryCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "An individual charge/bill or payment entry in a customer or supplier ledger.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partyType": {
+          "type": "string",
+          "enum": ["customer", "supplier"],
+          "maxLength": 16
+        },
+        "entryType": {
+          "type": "string",
+          "enum": ["charge", "payment"],
+          "maxLength": 16
+        },
+        "amount": {
+          "type": "number"
+        },
+        "balanceAfter": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["cash", "bank", "card", "mobile", "credit"],
+          "maxLength": 16
+        },
+        "reference": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "entryDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "partyId",
+        "partyType",
+        "entryType",
+        "amount",
+        "balanceAfter",
+        "paymentMethod",
+        "reference",
+        "note",
+        "entryDate",
+        "createdAt"
+      ]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "A shop operating expense entry (rent, electricity, internet, staff salaries, or custom category).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "amount": {
+          "type": "number"
+        },
+        "expenseDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["cash", "bank", "card", "mobile"],
+          "maxLength": 16
+        },
+        "staffId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "staffName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "category",
+        "title",
+        "amount",
+        "expenseDate",
+        "paymentMethod",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExpenseCategory": {
+      "title": "ExpenseCategory",
+      "description": "A custom user-defined shop expense category.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "createdAt"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "A garment shop staff member with daily, weekly, monthly, or percentage-on-sale compensation.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "payType": {
+          "type": "string",
+          "enum": ["daily", "weekly", "monthly", "percentage"],
+          "maxLength": 16
+        },
+        "payRate": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"],
+          "maxLength": 16
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "role",
+        "phone",
+        "payType",
+        "payRate",
+        "status",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyCashBalance": {
+      "title": "DailyCashBalance",
+      "description": "Daily cash register opening balance, cash flow reconciliation, and closing balance record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "balanceDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "openingBalance": {
+          "type": "number"
+        },
+        "cashSales": {
+          "type": "number"
+        },
+        "nonCashSales": {
+          "type": "number"
+        },
+        "cashExpenses": {
+          "type": "number"
+        },
+        "cashIn": {
+          "type": "number"
+        },
+        "cashOut": {
+          "type": "number"
+        },
+        "expectedClosing": {
+          "type": "number"
+        },
+        "actualClosing": {
+          "type": "number"
+        },
+        "variance": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "closed"],
+          "maxLength": 16
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "balanceDate",
+        "openingBalance",
+        "cashSales",
+        "nonCashSales",
+        "cashExpenses",
+        "cashIn",
+        "cashOut",
+        "expectedClosing",
+        "status",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Store profile and POS settings keyed by owner UID"
+    },
+    "/garments/{garmentId}": {
+      "schema": { "$ref": "#/entities/Garment" },
+      "description": "Garment inventory styles with per-size stock matrix"
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Completed and refunded POS sales receipts"
+    },
+    "/transactions/{transactionId}/lineItems/{lineItemId}": {
+      "schema": { "$ref": "#/entities/TransactionLineItem" },
+      "description": "Line items associated with a parent sales transaction"
+    },
+    "/heldOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/HeldOrder" },
+      "description": "Parked orders for fitting rooms or paused checkouts"
+    },
+    "/heldOrders/{orderId}/lineItems/{lineItemId}": {
+      "schema": { "$ref": "#/entities/HeldOrderLineItem" },
+      "description": "Line items associated with a parked order"
+    },
+    "/ledgerParties/{partyId}": {
+      "schema": { "$ref": "#/entities/LedgerParty" },
+      "description": "Customer and supplier ledger accounts owned by the store owner"
+    },
+    "/ledgerParties/{partyId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Debit/credit entries belonging to a customer or supplier ledger"
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseRecord" },
+      "description": "Shop operating expenses owned by the store owner"
+    },
+    "/expenseCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ExpenseCategory" },
+      "description": "Custom expense categories created by the store owner"
+    },
+    "/staffMembers/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Shop staff roster and salary/commission structures owned by the store owner"
+    },
+    "/dailyBalances/{balanceId}": {
+      "schema": { "$ref": "#/entities/DailyCashBalance" },
+      "description": "Daily opening and closing cash drawer records owned by the store owner"
+    }
+  }
+}

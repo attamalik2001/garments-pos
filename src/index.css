@@ -1,0 +1,238 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #f8f9fa;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #0b1120;
+    color: #f1f5f9;
+    color-scheme: dark;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+   Cohesive High-Contrast Dark Theme Surfaces & Typography
+   ============================================================================ */
+html.dark .bg-\[\#f8f9fa\] {
+  background-color: #0b1120;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/90 {
+  background-color: #111827;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/90 {
+  background-color: #162032;
+}
+
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/80 {
+  background-color: #1e293b;
+}
+
+html.dark .bg-slate-200,
+html.dark .bg-slate-200\/70 {
+  background-color: #1e293b;
+}
+
+html.dark .bg-slate-900 {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+html.dark .bg-slate-900 * {
+  color: inherit;
+}
+
+html.dark .hover\:bg-slate-800:hover {
+  background-color: #e2e8f0;
+}
+
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/60:hover,
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-50\/90:hover {
+  background-color: #1e293b;
+}
+
+html.dark .hover\:bg-slate-100:hover {
+  background-color: #273549;
+}
+
+html.dark .hover\:bg-slate-900:hover,
+html.dark .group:hover .group-hover\:bg-slate-900 {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+html.dark .hover\:bg-slate-900:hover *,
+html.dark .group:hover .group-hover\:bg-slate-900 * {
+  color: #0f172a;
+}
+
+html.dark .hover\:border-slate-900:hover,
+html.dark .group:hover .group-hover\:border-slate-900,
+html.dark .focus\:border-slate-900:focus {
+  border-color: #e2e8f0;
+}
+
+html.dark .border-slate-100 {
+  border-color: #1e293b;
+}
+
+html.dark .border-slate-200 {
+  border-color: #263244;
+}
+
+html.dark .border-slate-300 {
+  border-color: #334155;
+}
+
+html.dark .border-slate-900 {
+  border-color: #e2e8f0;
+}
+
+html.dark .hover\:border-slate-300:hover,
+html.dark .hover\:border-slate-400:hover {
+  border-color: #475569;
+}
+
+html.dark .divide-slate-100 > :not(:last-child) {
+  border-color: #1e293b;
+}
+
+html.dark .divide-slate-200 > :not(:last-child) {
+  border-color: #263244;
+}
+
+html.dark .text-slate-900 {
+  color: #f8fafc;
+}
+
+html.dark .text-slate-800 {
+  color: #e2e8f0;
+}
+
+html.dark .text-slate-700 {
+  color: #cbd5e1;
+}
+
+html.dark .text-slate-600 {
+  color: #94a3b8;
+}
+
+html.dark .text-slate-500 {
+  color: #94a3b8;
+}
+
+html.dark .text-slate-400 {
+  color: #64748b;
+}
+
+html.dark .hover\:text-slate-900:hover,
+html.dark .hover\:text-slate-800:hover {
+  color: #f8fafc;
+}
+
+html.dark .text-emerald-700 {
+  color: #34d399;
+}
+
+html.dark .text-amber-700,
+html.dark .text-amber-800 {
+  color: #fbbf24;
+}
+
+html.dark .text-red-700 {
+  color: #f87171;
+}
+
+html.dark .bg-red-50,
+html.dark .hover\:bg-red-50:hover {
+  background-color: rgba(127, 29, 29, 0.35);
+}
+
+html.dark .border-red-200 {
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+html.dark .bg-emerald-50 {
+  background-color: rgba(6, 78, 59, 0.35);
+}
+
+html.dark .border-emerald-200 {
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+html.dark .bg-amber-50 {
+  background-color: rgba(120, 53, 15, 0.35);
+}
+
+html.dark .border-amber-200 {
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+html.dark .placeholder\:text-slate-400::placeholder {
+  color: #64748b;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  #printable-receipt,
+  #printable-receipt * {
+    visibility: visible;
+    color: #0f172a !important;
+  }
+
+  #printable-receipt {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: 340px;
+    margin: 0 auto;
+    padding: 16px;
+    background: #ffffff !important;
+    box-shadow: none;
+    border: none;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

@@ -1,0 +1,865 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Hardened Primitives
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonNegativeNumber(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    function isNonNegativeInt(val, maxVal) {
+      return val is int && val >= 0 && val <= maxVal;
+    }
+
+    function isPositiveInt(val, maxVal) {
+      return val is int && val >= 1 && val <= maxVal;
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll([
+          'ownerId', 'storeName', 'address', 'phone', 'taxRate',
+          'currency', 'receiptFooter', 'lowStockThreshold', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'storeName', 'address', 'phone', 'taxRate',
+          'currency', 'receiptFooter', 'lowStockThreshold', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyString(data.storeName, 80)
+        && isBoundedString(data.address, 200)
+        && isBoundedString(data.phone, 32)
+        && isNonNegativeNumber(data.taxRate, 30)
+        && data.currency is string
+        && data.currency.size() >= 1
+        && data.currency.size() <= 4
+        && data.currency in ['$', '€', '£', '₹', '₱', '¥', 'A$', 'C$', 'PKR']
+        && isBoundedString(data.receiptFooter, 200)
+        && isPositiveInt(data.lowStockThreshold, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGarment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'sku', 'name', 'category', 'color', 'price', 'cost',
+          'imageUrl', 'lowStockThreshold', 'sizes', 'sizeStock', 'totalStock',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'sku', 'name', 'category', 'color', 'price', 'cost',
+          'imageUrl', 'lowStockThreshold', 'sizes', 'sizeStock', 'totalStock',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.sku is string
+        && data.sku.size() >= 2
+        && data.sku.size() <= 40
+        && data.sku.matches('^[A-Z0-9\\-_]+$')
+        && isNonEmptyString(data.name, 100)
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 32
+        && data.category in ['Tops', 'Bottoms', 'Outerwear', 'Dresses', 'Accessories']
+        && isNonEmptyString(data.color, 40)
+        && isNonNegativeNumber(data.price, 100000)
+        && isNonNegativeNumber(data.cost, 100000)
+        && isBoundedString(data.imageUrl, 300)
+        && isNonNegativeInt(data.lowStockThreshold, 500)
+        && data.sizes is list
+        && data.sizes.size() >= 1
+        && data.sizes.size() <= 12
+        && data.sizes[0] is string
+        && data.sizes[0].size() >= 1
+        && data.sizes[0].size() <= 16
+        && data.sizeStock is map
+        && data.sizeStock.size() >= 1
+        && data.sizeStock.size() <= 12
+        && isNonNegativeInt(data.totalStock, 100000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'ownerId', 'receiptNumber', 'status', 'paymentMethod', 'subtotal',
+          'discountType', 'discountValue', 'discountAmount', 'taxRate',
+          'taxAmount', 'total', 'amountTendered', 'changeDue', 'itemCount',
+          'itemSummary', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'receiptNumber', 'status', 'paymentMethod', 'subtotal',
+          'discountType', 'discountValue', 'discountAmount', 'taxRate',
+          'taxAmount', 'total', 'amountTendered', 'changeDue', 'itemCount',
+          'itemSummary', 'totalCost', 'grossProfit', 'customerId', 'customerName',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.receiptNumber is string
+        && data.receiptNumber.size() >= 3
+        && data.receiptNumber.size() <= 32
+        && data.receiptNumber.matches('^[A-Z0-9\\-]+$')
+        && data.status is string
+        && data.status.size() >= 1
+        && data.status.size() <= 16
+        && data.status in ['completed', 'refunded']
+        && data.paymentMethod is string
+        && data.paymentMethod.size() >= 1
+        && data.paymentMethod.size() <= 16
+        && data.paymentMethod in ['cash', 'card', 'mobile', 'credit']
+        && isNonNegativeNumber(data.subtotal, 1000000)
+        && data.discountType is string
+        && data.discountType.size() >= 1
+        && data.discountType.size() <= 16
+        && data.discountType in ['none', 'percent', 'fixed']
+        && isNonNegativeNumber(data.discountValue, 1000000)
+        && isNonNegativeNumber(data.discountAmount, 1000000)
+        && isNonNegativeNumber(data.taxRate, 30)
+        && isNonNegativeNumber(data.taxAmount, 1000000)
+        && isNonNegativeNumber(data.total, 1000000)
+        && isNonNegativeNumber(data.amountTendered, 1000000)
+        && isNonNegativeNumber(data.changeDue, 1000000)
+        && isPositiveInt(data.itemCount, 500)
+        && isNonEmptyString(data.itemSummary, 240)
+        && (!('totalCost' in data) || isNonNegativeNumber(data.totalCost, 1000000))
+        && (!('grossProfit' in data) || ((data.grossProfit is int || data.grossProfit is float) && data.grossProfit >= -1000000 && data.grossProfit <= 1000000))
+        && (!('customerId' in data) || isValidId(data.customerId))
+        && (!('customerName' in data) || isBoundedString(data.customerName, 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransactionLineItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'transactionId', 'garmentId', 'sku', 'name',
+          'size', 'color', 'qty', 'unitPrice', 'lineTotal', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'transactionId', 'garmentId', 'sku', 'name',
+          'size', 'color', 'qty', 'unitPrice', 'unitCost', 'lineTotal', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.transactionId)
+        && isValidId(data.garmentId)
+        && data.sku is string
+        && data.sku.size() >= 2
+        && data.sku.size() <= 40
+        && data.sku.matches('^[A-Z0-9\\-_]+$')
+        && isNonEmptyString(data.name, 100)
+        && isNonEmptyString(data.size, 16)
+        && isNonEmptyString(data.color, 40)
+        && isPositiveInt(data.qty, 500)
+        && isNonNegativeNumber(data.unitPrice, 100000)
+        && (!('unitCost' in data) || isNonNegativeNumber(data.unitCost, 100000))
+        && isNonNegativeNumber(data.lineTotal, 1000000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidHeldOrder(data) {
+      return data.keys().hasAll([
+          'ownerId', 'label', 'itemCount', 'subtotal', 'itemSummary',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'label', 'itemCount', 'subtotal', 'itemSummary',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyString(data.label, 60)
+        && isPositiveInt(data.itemCount, 500)
+        && isNonNegativeNumber(data.subtotal, 1000000)
+        && isNonEmptyString(data.itemSummary, 240)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHeldOrderLineItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'orderId', 'garmentId', 'sku', 'name',
+          'size', 'color', 'qty', 'unitPrice', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'orderId', 'garmentId', 'sku', 'name',
+          'size', 'color', 'qty', 'unitPrice', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.orderId)
+        && isValidId(data.garmentId)
+        && data.sku is string
+        && data.sku.size() >= 2
+        && data.sku.size() <= 40
+        && data.sku.matches('^[A-Z0-9\\-_]+$')
+        && isNonEmptyString(data.name, 100)
+        && isNonEmptyString(data.size, 16)
+        && isNonEmptyString(data.color, 40)
+        && isPositiveInt(data.qty, 500)
+        && isNonNegativeNumber(data.unitPrice, 100000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLedgerParty(data) {
+      return data.keys().hasAll([
+          'ownerId', 'type', 'name', 'phone', 'address', 'notes',
+          'balance', 'totalBilled', 'totalPaid', 'entryCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'type', 'name', 'phone', 'address', 'notes',
+          'balance', 'totalBilled', 'totalPaid', 'entryCount',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.type is string
+        && data.type.size() >= 1
+        && data.type.size() <= 16
+        && data.type in ['customer', 'supplier']
+        && isNonEmptyString(data.name, 80)
+        && isBoundedString(data.phone, 32)
+        && isBoundedString(data.address, 200)
+        && isBoundedString(data.notes, 200)
+        && (data.balance is int || data.balance is float)
+        && data.balance >= -10000000
+        && data.balance <= 10000000
+        && isNonNegativeNumber(data.totalBilled, 100000000)
+        && isNonNegativeNumber(data.totalPaid, 100000000)
+        && isNonNegativeInt(data.entryCount, 100000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'partyId', 'partyType', 'entryType', 'amount',
+          'balanceAfter', 'paymentMethod', 'reference', 'note',
+          'entryDate', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'partyId', 'partyType', 'entryType', 'amount',
+          'balanceAfter', 'paymentMethod', 'reference', 'note',
+          'entryDate', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.partyId)
+        && data.partyType is string
+        && data.partyType.size() >= 1
+        && data.partyType.size() <= 16
+        && data.partyType in ['customer', 'supplier']
+        && data.entryType is string
+        && data.entryType.size() >= 1
+        && data.entryType.size() <= 16
+        && data.entryType in ['charge', 'payment']
+        && (data.amount is int || data.amount is float)
+        && data.amount > 0
+        && data.amount <= 10000000
+        && (data.balanceAfter is int || data.balanceAfter is float)
+        && data.balanceAfter >= -10000000
+        && data.balanceAfter <= 10000000
+        && data.paymentMethod is string
+        && data.paymentMethod.size() >= 1
+        && data.paymentMethod.size() <= 16
+        && data.paymentMethod in ['cash', 'bank', 'card', 'mobile', 'credit']
+        && isBoundedString(data.reference, 40)
+        && isBoundedString(data.note, 200)
+        && data.entryDate is string
+        && data.entryDate.size() == 10
+        && data.entryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'ownerId', 'category', 'title', 'amount', 'expenseDate',
+          'paymentMethod', 'note', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'category', 'title', 'amount', 'expenseDate',
+          'paymentMethod', 'staffId', 'staffName', 'note', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyString(data.category, 60)
+        && isNonEmptyString(data.title, 120)
+        && (data.amount is int || data.amount is float)
+        && data.amount > 0
+        && data.amount <= 10000000
+        && data.expenseDate is string
+        && data.expenseDate.size() == 10
+        && data.expenseDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.paymentMethod is string
+        && data.paymentMethod.size() >= 1
+        && data.paymentMethod.size() <= 16
+        && data.paymentMethod in ['cash', 'bank', 'card', 'mobile']
+        && (!('staffId' in data) || isValidId(data.staffId))
+        && (!('staffName' in data) || isBoundedString(data.staffName, 80))
+        && isBoundedString(data.note, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpenseCategory(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyString(data.name, 60)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStaffMember(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'role', 'phone', 'payType', 'payRate',
+          'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'role', 'phone', 'payType', 'payRate',
+          'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyString(data.name, 80)
+        && isNonEmptyString(data.role, 60)
+        && isBoundedString(data.phone, 32)
+        && data.payType is string
+        && data.payType.size() >= 1
+        && data.payType.size() <= 16
+        && data.payType in ['daily', 'weekly', 'monthly', 'percentage']
+        && (
+          (data.payType == 'percentage' && isNonNegativeNumber(data.payRate, 100))
+          || (data.payType != 'percentage' && isNonNegativeNumber(data.payRate, 10000000))
+        )
+        && data.status is string
+        && data.status.size() >= 1
+        && data.status.size() <= 16
+        && data.status in ['active', 'inactive']
+        && isBoundedString(data.notes, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyBalance(data) {
+      return data.keys().hasAll([
+          'ownerId', 'balanceDate', 'openingBalance', 'cashSales', 'nonCashSales',
+          'cashExpenses', 'cashIn', 'cashOut', 'expectedClosing', 'status',
+          'note', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'balanceDate', 'openingBalance', 'cashSales', 'nonCashSales',
+          'cashExpenses', 'cashIn', 'cashOut', 'expectedClosing', 'actualClosing',
+          'variance', 'status', 'note', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.balanceDate is string
+        && data.balanceDate.size() == 10
+        && data.balanceDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isNonNegativeNumber(data.openingBalance, 10000000)
+        && isNonNegativeNumber(data.cashSales, 10000000)
+        && isNonNegativeNumber(data.nonCashSales, 10000000)
+        && isNonNegativeNumber(data.cashExpenses, 10000000)
+        && isNonNegativeNumber(data.cashIn, 10000000)
+        && isNonNegativeNumber(data.cashOut, 10000000)
+        && (data.expectedClosing is int || data.expectedClosing is float)
+        && data.expectedClosing >= -10000000
+        && data.expectedClosing <= 10000000
+        && (!('actualClosing' in data) || isNonNegativeNumber(data.actualClosing, 10000000))
+        && (!('variance' in data) || ((data.variance is int || data.variance is float) && data.variance >= -10000000 && data.variance <= 10000000))
+        && data.status is string
+        && data.status.size() >= 1
+        && data.status.size() <= 16
+        && data.status in ['open', 'closed']
+        && isBoundedString(data.note, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection: /stores/{storeId} (PII Isolated to Store Owner)
+    // =========================================================================
+
+    match /stores/{storeId} {
+      allow get: if isSignedIn()
+        && isValidId(storeId)
+        && storeId == request.auth.uid
+        && (resource == null || existing().ownerId == request.auth.uid);
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(storeId)
+        && storeId == request.auth.uid
+        && isValidStoreSettings(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(storeId)
+        && storeId == request.auth.uid
+        && isValidStoreSettings(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update Store Settings
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'storeName', 'address', 'phone', 'taxRate',
+            'currency', 'receiptFooter', 'lowStockThreshold', 'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // Collection: /garments/{garmentId}
+    // =========================================================================
+
+    match /garments/{garmentId} {
+      allow get: if isSignedIn()
+        && isValidId(garmentId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(garmentId)
+        && isValidGarment(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(garmentId)
+        && isValidGarment(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Stock Adjustment (Checkout deduction, refund restoration, or quick restock)
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'sizeStock', 'totalStock', 'updatedAt'
+          ])
+          ||
+          // Action 2: Full Garment Style Edit
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'sku', 'name', 'category', 'color', 'price', 'cost',
+            'imageUrl', 'lowStockThreshold', 'sizes', 'sizeStock',
+            'totalStock', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(garmentId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // =========================================================================
+    // Collection: /transactions/{transactionId}
+    // =========================================================================
+
+    match /transactions/{transactionId} {
+      allow get: if isSignedIn()
+        && isValidId(transactionId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && incoming().status == 'completed'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        // Terminal State Locking: only completed transactions may transition to refunded
+        && existing().status == 'completed'
+        && incoming().status == 'refunded'
+        && (
+          // Action: Refund Transaction
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+
+      allow delete: if false;
+
+      // Subcollection: /transactions/{transactionId}/lineItems/{lineItemId}
+      match /lineItems/{lineItemId} {
+        allow get: if isSignedIn()
+          && isValidId(transactionId)
+          && isValidId(lineItemId)
+          && existing().ownerId == request.auth.uid
+          && existing().transactionId == transactionId
+          && get(/databases/$(database)/documents/transactions/$(transactionId)).data.ownerId == request.auth.uid;
+
+        allow list: if isSignedIn()
+          && existing().ownerId == request.auth.uid
+          && existing().transactionId == transactionId;
+
+        allow create: if isVerifiedUser()
+          && isValidId(transactionId)
+          && isValidId(lineItemId)
+          && isValidTransactionLineItem(incoming())
+          && incoming().transactionId == transactionId
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/transactions/$(transactionId))
+          && getAfter(/databases/$(database)/documents/transactions/$(transactionId)).data.ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/garments/$(incoming().garmentId))
+          && get(/databases/$(database)/documents/garments/$(incoming().garmentId)).data.ownerId == request.auth.uid;
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // Collection: /heldOrders/{orderId}
+    // =========================================================================
+
+    match /heldOrders/{orderId} {
+      allow get: if isSignedIn()
+        && isValidId(orderId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidHeldOrder(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidHeldOrder(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Rename or refresh held order summary
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'label', 'itemCount', 'subtotal', 'itemSummary', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(orderId)
+        && existing().ownerId == request.auth.uid;
+
+      // Subcollection: /heldOrders/{orderId}/lineItems/{lineItemId}
+      match /lineItems/{lineItemId} {
+        allow get: if isSignedIn()
+          && isValidId(orderId)
+          && isValidId(lineItemId)
+          && existing().ownerId == request.auth.uid
+          && existing().orderId == orderId
+          && get(/databases/$(database)/documents/heldOrders/$(orderId)).data.ownerId == request.auth.uid;
+
+        allow list: if isSignedIn()
+          && existing().ownerId == request.auth.uid
+          && existing().orderId == orderId;
+
+        allow create: if isVerifiedUser()
+          && isValidId(orderId)
+          && isValidId(lineItemId)
+          && isValidHeldOrderLineItem(incoming())
+          && incoming().orderId == orderId
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/heldOrders/$(orderId))
+          && getAfter(/databases/$(database)/documents/heldOrders/$(orderId)).data.ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/garments/$(incoming().garmentId))
+          && get(/databases/$(database)/documents/garments/$(incoming().garmentId)).data.ownerId == request.auth.uid;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(orderId)
+          && isValidId(lineItemId)
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/heldOrders/$(orderId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // =========================================================================
+    // Collection: /ledgerParties/{partyId} (Customers & Suppliers Ledgers)
+    // =========================================================================
+
+    match /ledgerParties/{partyId} {
+      allow get: if isSignedIn()
+        && isValidId(partyId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(partyId)
+        && isValidLedgerParty(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(partyId)
+        && isValidLedgerParty(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().type == existing().type
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Ledger balance sync after posting or reversing an entry
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'balance', 'totalBilled', 'totalPaid', 'entryCount', 'updatedAt'
+          ])
+          ||
+          // Action 2: Update party contact profile
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'phone', 'address', 'notes', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(partyId)
+        && existing().ownerId == request.auth.uid;
+
+      // Subcollection: /ledgerParties/{partyId}/entries/{entryId}
+      match /entries/{entryId} {
+        allow get: if isSignedIn()
+          && isValidId(partyId)
+          && isValidId(entryId)
+          && existing().ownerId == request.auth.uid
+          && existing().partyId == partyId
+          && get(/databases/$(database)/documents/ledgerParties/$(partyId)).data.ownerId == request.auth.uid;
+
+        allow list: if isSignedIn()
+          && existing().ownerId == request.auth.uid
+          && existing().partyId == partyId;
+
+        allow create: if isVerifiedUser()
+          && isValidId(partyId)
+          && isValidId(entryId)
+          && isValidLedgerEntry(incoming())
+          && incoming().partyId == partyId
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/ledgerParties/$(partyId))
+          && getAfter(/databases/$(database)/documents/ledgerParties/$(partyId)).data.ownerId == request.auth.uid;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(partyId)
+          && isValidId(entryId)
+          && existing().ownerId == request.auth.uid
+          && existing().partyId == partyId
+          && get(/databases/$(database)/documents/ledgerParties/$(partyId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // =========================================================================
+    // Collection: /expenses/{expenseId} (Shop Operating Expenses)
+    // =========================================================================
+
+    match /expenses/{expenseId} {
+      allow get: if isSignedIn()
+        && isValidId(expenseId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          !('staffId' in incoming())
+          || (
+            exists(/databases/$(database)/documents/staffMembers/$(incoming().staffId))
+            && get(/databases/$(database)/documents/staffMembers/$(incoming().staffId)).data.ownerId == request.auth.uid
+          )
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(expenseId)
+        && isValidExpense(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit expense details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'category', 'title', 'amount', 'expenseDate', 'paymentMethod', 'note', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(expenseId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // =========================================================================
+    // Collection: /expenseCategories/{categoryId} (Custom Expense Categories)
+    // =========================================================================
+
+    match /expenseCategories/{categoryId} {
+      allow get: if isSignedIn()
+        && isValidId(categoryId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(categoryId)
+        && isValidExpenseCategory(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(categoryId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // =========================================================================
+    // Collection: /staffMembers/{staffId} (Staff Roster & Compensation - PII Isolated)
+    // =========================================================================
+
+    match /staffMembers/{staffId} {
+      allow get: if isSignedIn()
+        && isValidId(staffId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(staffId)
+        && isValidStaffMember(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(staffId)
+        && isValidStaffMember(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Update staff profile and salary terms
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'role', 'phone', 'payType', 'payRate', 'status', 'notes', 'updatedAt'
+          ])
+          ||
+          // Action 2: Toggle staff active/inactive status
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(staffId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // =========================================================================
+    // Collection: /dailyBalances/{balanceId} (Daily Opening & Closing Balances)
+    // =========================================================================
+
+    match /dailyBalances/{balanceId} {
+      allow get: if isSignedIn()
+        && isValidId(balanceId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(balanceId)
+        && isValidDailyBalance(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(balanceId)
+        && isValidDailyBalance(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().balanceDate == existing().balanceDate
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update daily opening/closing cash drawer reconciliation
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'openingBalance', 'cashSales', 'nonCashSales', 'cashExpenses',
+            'cashIn', 'cashOut', 'expectedClosing', 'actualClosing',
+            'variance', 'status', 'note', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(balanceId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Loom & Ledger",
+  "description": "An easy-to-use point-of-sale and inventory management system tailored for small retail garments shops.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
