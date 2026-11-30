@@ -823,12 +823,188 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ShopInvite": {
+      "title": "ShopInvite",
+      "description": "Invitation sent by a store owner to a team member's verified Gmail address for multi-user shop access.",
+      "type": "object",
+      "properties": {
+        "storeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ownerEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "inviteeEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "inviteeName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["manager", "cashier"],
+          "maxLength": 16
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "revoked"],
+          "maxLength": 16
+        },
+        "memberUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "storeId",
+        "storeName",
+        "ownerEmail",
+        "inviteeEmail",
+        "inviteeName",
+        "role",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoreMember": {
+      "title": "StoreMember",
+      "description": "Authoritative active team membership and role under a store's members subcollection.",
+      "type": "object",
+      "properties": {
+        "storeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["manager", "cashier"],
+          "maxLength": 16
+        },
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "storeId",
+        "memberUid",
+        "email",
+        "displayName",
+        "role",
+        "inviteId",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "UserAccess": {
+      "title": "UserAccess",
+      "description": "Per-user active shop selection pointer verified against /stores/{storeId}/members/{uid}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeStoreId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "manager", "cashier"],
+          "maxLength": 16
+        },
+        "storeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "activeStoreId",
+        "role",
+        "storeName",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/stores/{storeId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
       "description": "Store profile and POS settings keyed by owner UID"
+    },
+    "/stores/{storeId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/StoreMember" },
+      "description": "Active multi-user team members and roles for a shop"
+    },
+    "/shopInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/ShopInvite" },
+      "description": "Invitations linking verified Gmail accounts to a shared shop"
+    },
+    "/userAccess/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccess" },
+      "description": "Active shop context pointer for each signed-in user"
     },
     "/garments/{garmentId}": {
       "schema": { "$ref": "#/entities/Garment" },
@@ -852,7 +1028,7 @@
     },
     "/ledgerParties/{partyId}": {
       "schema": { "$ref": "#/entities/LedgerParty" },
-      "description": "Customer and supplier ledger accounts owned by the store owner"
+      "description": "Customer and supplier ledger accounts owned by the store"
     },
     "/ledgerParties/{partyId}/entries/{entryId}": {
       "schema": { "$ref": "#/entities/LedgerEntry" },
@@ -860,19 +1036,19 @@
     },
     "/expenses/{expenseId}": {
       "schema": { "$ref": "#/entities/ExpenseRecord" },
-      "description": "Shop operating expenses owned by the store owner"
+      "description": "Shop operating expenses owned by the store"
     },
     "/expenseCategories/{categoryId}": {
       "schema": { "$ref": "#/entities/ExpenseCategory" },
-      "description": "Custom expense categories created by the store owner"
+      "description": "Custom expense categories created by the store"
     },
     "/staffMembers/{staffId}": {
       "schema": { "$ref": "#/entities/StaffMember" },
-      "description": "Shop staff roster and salary/commission structures owned by the store owner"
+      "description": "Shop staff roster and salary/commission structures owned by the store"
     },
     "/dailyBalances/{balanceId}": {
       "schema": { "$ref": "#/entities/DailyCashBalance" },
-      "description": "Daily opening and closing cash drawer records owned by the store owner"
+      "description": "Daily opening and closing cash drawer records owned by the store"
     }
   }
 }

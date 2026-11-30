@@ -188,7 +188,8 @@ html.dark .border-red-200 {
   border-color: rgba(248, 113, 113, 0.35);
 }
 
-html.dark .bg-emerald-50 {
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/70 {
   background-color: rgba(6, 78, 59, 0.35);
 }
 

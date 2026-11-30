@@ -231,3 +231,43 @@ export interface DailyCashBalance {
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
+
+export type ShopRole = 'owner' | 'manager' | 'cashier';
+
+export type TeamRole = 'manager' | 'cashier';
+
+export type ShopInviteStatus = 'pending' | 'accepted' | 'revoked';
+
+export interface ShopInvite {
+  id: string;
+  storeId: string;
+  storeName: string;
+  ownerEmail: string;
+  inviteeEmail: string;
+  inviteeName: string;
+  role: TeamRole;
+  status: ShopInviteStatus;
+  memberUid?: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface StoreMember {
+  id: string;
+  storeId: string;
+  memberUid: string;
+  email: string;
+  displayName: string;
+  role: TeamRole;
+  inviteId: string;
+  joinedAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface UserAccess {
+  userId: string;
+  activeStoreId: string;
+  role: ShopRole;
+  storeName: string;
+  updatedAt?: Timestamp | null;
+}

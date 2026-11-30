@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
   BookOpen,
+  Check,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   Moon,
   Package,
@@ -11,8 +13,10 @@ import {
   Plus,
   ReceiptText,
   Settings,
+  Store,
   Sun,
   Wallet,
+  X,
 } from 'lucide-react';
 import { auth } from './lib/firebase';
 import {
@@ -41,6 +45,22 @@ import {
   updateGarment,
 } from './lib/posService';
 import {
+  acceptShopInvite,
+  cancelPendingInvite,
+  createShopInvite,
+  declineShopInvite,
+  leaveSharedShop,
+  revokeTeamMember,
+  setUserActiveShop,
+  subscribeIncomingInvites,
+  subscribeStoreInvites,
+  subscribeStoreMembers,
+  subscribeStoreMembership,
+  subscribeUserAccess,
+  updateMemberRole,
+  updatePendingInviteRole,
+} from './lib/teamService';
+import {
   AppView,
   CartItem,
   CurrencySymbol,
@@ -53,9 +73,14 @@ import {
   LedgerParty,
   PaymentMethod,
   ReceiptModalData,
+  ShopInvite,
+  ShopRole,
   StaffMember,
+  StoreMember,
   StoreSettings,
+  TeamRole,
   TransactionRecord,
+  UserAccess,
 } from './types';
 import { AuthScreen } from './components/AuthScreen';
 import { RegisterView } from './components/RegisterView';
@@ -103,6 +128,12 @@ function HeaderClock() {
   );
 }
 
+const ROLE_BADGE_LABELS: Record<ShopRole, string> = {
+  owner: 'Owner',
+  manager: 'Manager',
+  cashier: 'Cashier',
+};
+
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -123,7 +154,17 @@ export default function App() {
     return 'light';
   });
 
-  // Firestore synced state
+  // Multi-user access & team state
+  const [userAccess, setUserAccess] = useState<UserAccess | null>(null);
+  const [accessReady, setAccessReady] = useState(false);
+  const [switchingShop, setSwitchingShop] = useState(false);
+  const [liveMembership, setLiveMembership] = useState<StoreMember | null>(null);
+  const [membershipCheckedStoreId, setMembershipCheckedStoreId] = useState<string | null>(null);
+  const [incomingInvites, setIncomingInvites] = useState<ShopInvite[]>([]);
+  const [teamMembers, setTeamMembers] = useState<StoreMember[]>([]);
+  const [sentInvites, setSentInvites] = useState<ShopInvite[]>([]);
+
+  // Firestore synced shop state
   const [settingsDoc, setSettingsDoc] = useState<StoreSettings | null>(null);
   const [garments, setGarments] = useState<Garment[]>([]);
   const [loadingGarments, setLoadingGarments] = useState(true);
@@ -159,7 +200,7 @@ export default function App() {
     setToast(message);
     window.setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
-    }, 2800);
+    }, 3200);
   }, []);
 
   // Auth listener
@@ -168,6 +209,13 @@ export default function App() {
       setUser(u);
       setAuthReady(true);
       if (!u) {
+        setUserAccess(null);
+        setAccessReady(false);
+        setLiveMembership(null);
+        setMembershipCheckedStoreId(null);
+        setIncomingInvites([]);
+        setTeamMembers([]);
+        setSentInvites([]);
         setSettingsDoc(null);
         setGarments([]);
         setTransactions([]);
@@ -183,87 +231,228 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // Firestore real-time subscriptions once authenticated
+  // Multi-user pointer, invites, and owner's team roster subscriptions
   useEffect(() => {
     if (!authReady || !user) return;
-    let initializedSettings = false;
+    setAccessReady(false);
 
-    setLoadingGarments(true);
-    setLoadingTransactions(true);
-    setLoadingParties(true);
-    setLoadingExpenses(true);
-
-    const unsubSettings = subscribeStoreSettings(
+    const unsubAccess = subscribeUserAccess(
       user.uid,
-      (docData) => {
-        setSettingsDoc(docData);
-        if (!docData && !initializedSettings) {
-          initializedSettings = true;
-          void ensureStoreSettings(user.uid).catch((err) => setFatalError(err as Error));
+      (access) => {
+        setUserAccess(access);
+        setAccessReady(true);
+      },
+      (err) => setFatalError(err)
+    );
+
+    const unsubMembers = subscribeStoreMembers(
+      user.uid,
+      (members) => setTeamMembers(members),
+      (err) => setFatalError(err)
+    );
+
+    const unsubSent = subscribeStoreInvites(
+      user.uid,
+      (invites) => setSentInvites(invites),
+      (err) => setFatalError(err)
+    );
+
+    let unsubIncoming = () => {};
+    if (user.email) {
+      unsubIncoming = subscribeIncomingInvites(
+        user.email,
+        (invites) => setIncomingInvites(invites),
+        (err) => setFatalError(err)
+      );
+    }
+
+    return () => {
+      unsubAccess();
+      unsubMembers();
+      unsubSent();
+      unsubIncoming();
+    };
+  }, [authReady, user]);
+
+  // Derived active shop context
+  const activeStoreId = useMemo(() => {
+    if (!user) return '';
+    return userAccess?.activeStoreId || user.uid;
+  }, [user, userAccess]);
+
+  const isOwnShop = Boolean(user && activeStoreId === user.uid);
+
+  // Live membership monitor when working inside a shared shop (handles role updates & instant revocation)
+  useEffect(() => {
+    if (!authReady || !user || !accessReady) return;
+    if (isOwnShop || !activeStoreId) {
+      setLiveMembership(null);
+      setMembershipCheckedStoreId(user.uid);
+      return;
+    }
+
+    let revokedHandled = false;
+    setMembershipCheckedStoreId(null);
+
+    const unsub = subscribeStoreMembership(
+      activeStoreId,
+      user.uid,
+      (member) => {
+        setLiveMembership(member);
+        setMembershipCheckedStoreId(activeStoreId);
+        if (!member && !revokedHandled) {
+          revokedHandled = true;
+          setSwitchingShop(true);
+          void setUserActiveShop(user.uid, {
+            activeStoreId: user.uid,
+            role: 'owner',
+            storeName: DEFAULT_STORE_SETTINGS.storeName,
+          })
+            .then(() => {
+              setCart([]);
+              setReceiptModal(null);
+              showToast('Shared shop access ended. Returned to your own shop.');
+            })
+            .catch((err) => setFatalError(err as Error))
+            .finally(() => setSwitchingShop(false));
         }
       },
       (err) => setFatalError(err)
     );
 
+    return () => unsub();
+  }, [authReady, user, accessReady, isOwnShop, activeStoreId, showToast]);
+
+  const activeRole: ShopRole = useMemo(() => {
+    if (isOwnShop) return 'owner';
+    if (liveMembership && membershipCheckedStoreId === activeStoreId) {
+      return liveMembership.role;
+    }
+    return userAccess?.role === 'manager' ? 'manager' : 'cashier';
+  }, [isOwnShop, liveMembership, membershipCheckedStoreId, activeStoreId, userAccess]);
+
+  const canManageShop = activeRole === 'owner' || activeRole === 'manager';
+  const isOwner = activeRole === 'owner' && isOwnShop;
+
+  // Redirect Cashier away from Finance if role changes or switching into a cashier shop
+  useEffect(() => {
+    if (!canManageShop && activeView === 'finance') {
+      setActiveView('register');
+    }
+  }, [canManageShop, activeView]);
+
+  const shopContextReady =
+    authReady &&
+    Boolean(user) &&
+    accessReady &&
+    !switchingShop &&
+    Boolean(activeStoreId) &&
+    (isOwnShop || (membershipCheckedStoreId === activeStoreId && liveMembership !== null));
+
+  // Firestore real-time shop subscriptions scoped to activeStoreId
+  useEffect(() => {
+    if (!shopContextReady || !user || !activeStoreId) return;
+    let initializedSettings = false;
+
+    setLoadingGarments(true);
+    setLoadingTransactions(true);
+    setLoadingParties(true);
+    if (canManageShop) {
+      setLoadingExpenses(true);
+    } else {
+      setExpenses([]);
+      setCustomCategories([]);
+      setStaffMembers([]);
+      setDailyBalances([]);
+      setLoadingExpenses(false);
+    }
+
+    // Soft-handle permission errors on shared shops so live revocation redirects cleanly
+    const handleSubError = (err: Error) => {
+      if (!isOwnShop && err.message.toLowerCase().includes('permission')) {
+        return;
+      }
+      setFatalError(err);
+    };
+
+    const unsubSettings = subscribeStoreSettings(
+      activeStoreId,
+      (docData) => {
+        setSettingsDoc(docData);
+        if (!docData && isOwnShop && !initializedSettings) {
+          initializedSettings = true;
+          void ensureStoreSettings(user.uid).catch((err) => setFatalError(err as Error));
+        }
+      },
+      handleSubError
+    );
+
     const unsubGarments = subscribeGarments(
-      user.uid,
+      activeStoreId,
       (list) => {
         setGarments(list);
         setLoadingGarments(false);
       },
-      (err) => setFatalError(err)
+      handleSubError
     );
 
     const unsubTransactions = subscribeTransactions(
-      user.uid,
+      activeStoreId,
       (list) => {
         setTransactions(list);
         setLoadingTransactions(false);
       },
-      (err) => setFatalError(err)
+      handleSubError
     );
 
     const unsubHeld = subscribeHeldOrders(
-      user.uid,
+      activeStoreId,
       (list) => setHeldOrders(list),
-      (err) => setFatalError(err)
+      handleSubError
     );
 
     const unsubParties = subscribeLedgerParties(
-      user.uid,
+      activeStoreId,
       (list) => {
         setLedgerParties(list);
         setLoadingParties(false);
       },
-      (err) => setFatalError(err)
+      handleSubError
     );
 
-    const unsubExpenses = subscribeExpenses(
-      user.uid,
-      (list) => {
-        setExpenses(list);
-        setLoadingExpenses(false);
-      },
-      (err) => setFatalError(err)
-    );
+    let unsubExpenses = () => {};
+    let unsubCategories = () => {};
+    let unsubStaff = () => {};
+    let unsubBalances = () => {};
 
-    const unsubCategories = subscribeExpenseCategories(
-      user.uid,
-      (list) => setCustomCategories(list),
-      (err) => setFatalError(err)
-    );
+    if (canManageShop) {
+      unsubExpenses = subscribeExpenses(
+        activeStoreId,
+        (list) => {
+          setExpenses(list);
+          setLoadingExpenses(false);
+        },
+        handleSubError
+      );
 
-    const unsubStaff = subscribeStaffMembers(
-      user.uid,
-      (list) => setStaffMembers(list),
-      (err) => setFatalError(err)
-    );
+      unsubCategories = subscribeExpenseCategories(
+        activeStoreId,
+        (list) => setCustomCategories(list),
+        handleSubError
+      );
 
-    const unsubBalances = subscribeDailyBalances(
-      user.uid,
-      (list) => setDailyBalances(list),
-      (err) => setFatalError(err)
-    );
+      unsubStaff = subscribeStaffMembers(
+        activeStoreId,
+        (list) => setStaffMembers(list),
+        handleSubError
+      );
+
+      unsubBalances = subscribeDailyBalances(
+        activeStoreId,
+        (list) => setDailyBalances(list),
+        handleSubError
+      );
+    }
 
     return () => {
       unsubSettings();
@@ -276,15 +465,33 @@ export default function App() {
       unsubStaff();
       unsubBalances();
     };
-  }, [authReady, user]);
+  }, [shopContextReady, user, activeStoreId, isOwnShop, canManageShop]);
+
+  const pendingIncomingInvites = useMemo(
+    () => incomingInvites.filter((inv) => inv.status === 'pending'),
+    [incomingInvites]
+  );
+
+  const acceptedSharedShops = useMemo(() => {
+    const seen = new Set<string>();
+    const list: ShopInvite[] = [];
+    for (const inv of incomingInvites) {
+      if (inv.status === 'accepted' && inv.storeId !== user?.uid && !seen.has(inv.storeId)) {
+        seen.add(inv.storeId);
+        list.push(inv);
+      }
+    }
+    return list;
+  }, [incomingInvites, user?.uid]);
 
   const settings: StoreSettings = useMemo(() => {
     if (settingsDoc) return settingsDoc;
     return {
-      ownerId: user?.uid ?? '',
+      ownerId: activeStoreId || user?.uid || '',
       ...DEFAULT_STORE_SETTINGS,
+      storeName: userAccess?.storeName || DEFAULT_STORE_SETTINGS.storeName,
     };
-  }, [settingsDoc, user?.uid]);
+  }, [settingsDoc, activeStoreId, user?.uid, userAccess?.storeName]);
 
   const garmentsById = useMemo(() => {
     const map = new Map<string, Garment>();
@@ -303,6 +510,162 @@ export default function App() {
     return map;
   }, [cart]);
 
+  // Team & Multi-User Handlers
+  const clearTransientWorkspaceUi = useCallback(() => {
+    setCart([]);
+    setSizePickerGarment(null);
+    setReceiptModal(null);
+    setGarmentFormOpen(false);
+    setEditingGarment(null);
+    setRestockGarment(null);
+  }, []);
+
+  const handleInviteMember = useCallback(
+    async (input: { inviteeEmail: string; inviteeName: string; role: TeamRole }) => {
+      if (!user || !isOwner) return;
+      await createShopInvite({
+        storeId: user.uid,
+        storeName: settings.storeName,
+        ownerEmail: user.email ?? 'owner@shop.local',
+        inviteeEmail: input.inviteeEmail,
+        inviteeName: input.inviteeName,
+        role: input.role,
+      });
+      showToast(`Invited ${input.inviteeEmail} as ${ROLE_BADGE_LABELS[input.role]}.`);
+    },
+    [user, isOwner, settings.storeName, showToast]
+  );
+
+  const handleUpdateMemberRole = useCallback(
+    async (member: StoreMember, role: TeamRole) => {
+      if (!user || !isOwner) return;
+      await updateMemberRole({
+        storeId: user.uid,
+        memberUid: member.memberUid,
+        inviteId: member.inviteId,
+        role,
+      });
+      showToast(`Updated ${member.displayName || member.email} to ${ROLE_BADGE_LABELS[role]}.`);
+    },
+    [user, isOwner, showToast]
+  );
+
+  const handleRemoveMember = useCallback(
+    async (member: StoreMember) => {
+      if (!user || !isOwner) return;
+      await revokeTeamMember({
+        storeId: user.uid,
+        memberUid: member.memberUid,
+        inviteId: member.inviteId,
+      });
+      showToast(`Removed ${member.displayName || member.email} from your shop.`);
+    },
+    [user, isOwner, showToast]
+  );
+
+  const handleUpdatePendingInviteRole = useCallback(
+    async (inviteId: string, role: TeamRole) => {
+      if (!user || !isOwner) return;
+      await updatePendingInviteRole(inviteId, role);
+      showToast(`Updated pending invitation to ${ROLE_BADGE_LABELS[role]}.`);
+    },
+    [user, isOwner, showToast]
+  );
+
+  const handleCancelInvite = useCallback(
+    async (inviteId: string) => {
+      if (!user || !isOwner) return;
+      await cancelPendingInvite(inviteId);
+      showToast('Invitation cancelled.');
+    },
+    [user, isOwner, showToast]
+  );
+
+  const handleAcceptInvite = useCallback(
+    async (invite: ShopInvite) => {
+      if (!user || !user.email) return;
+      setSwitchingShop(true);
+      try {
+        clearTransientWorkspaceUi();
+        await acceptShopInvite({
+          invite,
+          userUid: user.uid,
+          userEmail: user.email,
+          userDisplayName: user.displayName ?? '',
+        });
+        setActiveView('register');
+        showToast(`Joined ${invite.storeName} as ${ROLE_BADGE_LABELS[invite.role]}.`);
+      } finally {
+        setSwitchingShop(false);
+      }
+    },
+    [user, clearTransientWorkspaceUi, showToast]
+  );
+
+  const handleDeclineInvite = useCallback(
+    async (invite: ShopInvite) => {
+      await declineShopInvite(invite.id);
+      showToast(`Declined invitation from ${invite.storeName}.`);
+    },
+    [showToast]
+  );
+
+  const handleSwitchToOwnShop = useCallback(async () => {
+    if (!user || isOwnShop) return;
+    setSwitchingShop(true);
+    try {
+      clearTransientWorkspaceUi();
+      await setUserActiveShop(user.uid, {
+        activeStoreId: user.uid,
+        role: 'owner',
+        storeName: DEFAULT_STORE_SETTINGS.storeName,
+      });
+      showToast('Switched to your own shop.');
+    } finally {
+      setSwitchingShop(false);
+    }
+  }, [user, isOwnShop, clearTransientWorkspaceUi, showToast]);
+
+  const handleSwitchToSharedShop = useCallback(
+    async (invite: ShopInvite) => {
+      if (!user || activeStoreId === invite.storeId) return;
+      setSwitchingShop(true);
+      try {
+        clearTransientWorkspaceUi();
+        await setUserActiveShop(user.uid, {
+          activeStoreId: invite.storeId,
+          role: invite.role,
+          storeName: invite.storeName,
+        });
+        if (invite.role === 'cashier' && activeView === 'finance') {
+          setActiveView('register');
+        }
+        showToast(`Switched to ${invite.storeName} (${ROLE_BADGE_LABELS[invite.role]}).`);
+      } finally {
+        setSwitchingShop(false);
+      }
+    },
+    [user, activeStoreId, activeView, clearTransientWorkspaceUi, showToast]
+  );
+
+  const handleLeaveActiveSharedShop = useCallback(async () => {
+    if (!user || isOwnShop || !liveMembership) return;
+    setSwitchingShop(true);
+    try {
+      clearTransientWorkspaceUi();
+      await leaveSharedShop({
+        storeId: activeStoreId,
+        memberUid: user.uid,
+        inviteId: liveMembership.inviteId,
+        ownStoreName: DEFAULT_STORE_SETTINGS.storeName,
+      });
+      showToast('Left shared shop. Returned to your own shop.');
+    } finally {
+      setSwitchingShop(false);
+    }
+  }, [user, isOwnShop, liveMembership, activeStoreId, clearTransientWorkspaceUi, showToast]);
+
+  // POS & Inventory Handlers (all scoped to activeStoreId)
   const addGarmentSizeToCart = useCallback(
     (garment: Garment, size: string) => {
       const available = garment.sizeStock[size] ?? 0;
@@ -375,19 +738,19 @@ export default function App() {
 
   const handleParkOrder = useCallback(
     async (label: string) => {
-      if (!user || cart.length === 0) return;
+      if (!activeStoreId || cart.length === 0) return;
       const subtotal = cart.reduce((s, i) => s + i.unitPrice * i.qty, 0);
-      await parkCartOrder(user.uid, label, cart, subtotal);
+      await parkCartOrder(activeStoreId, label, cart, subtotal);
       setCart([]);
       showToast(`Parked cart under "${label}".`);
     },
-    [user, cart, showToast]
+    [activeStoreId, cart, showToast]
   );
 
   const handleRecallOrder = useCallback(
     async (order: HeldOrder) => {
-      if (!user) return;
-      const lineItems = await recallHeldOrder(user.uid, order.id);
+      if (!activeStoreId) return;
+      const lineItems = await recallHeldOrder(activeStoreId, order.id);
       const nextCart: CartItem[] = [];
       for (const li of lineItems) {
         const garment = garmentsById.get(li.garmentId);
@@ -409,7 +772,7 @@ export default function App() {
       setCart(nextCart);
       showToast(`Recalled "${order.label}".`);
     },
-    [user, garmentsById, showToast]
+    [activeStoreId, garmentsById, showToast]
   );
 
   const handleCheckout = useCallback(
@@ -425,11 +788,11 @@ export default function App() {
       changeDue: number;
       customer?: LedgerParty | null;
     }) => {
-      if (!user || cart.length === 0) return;
+      if (!activeStoreId || cart.length === 0) return;
       setCheckingOut(true);
       try {
         const result = await completeSaleTransaction({
-          ownerId: user.uid,
+          ownerId: activeStoreId,
           cart,
           garmentsById,
           paymentMethod: params.paymentMethod,
@@ -455,26 +818,26 @@ export default function App() {
         setCheckingOut(false);
       }
     },
-    [user, cart, garmentsById, settings.taxRate, showToast]
+    [activeStoreId, cart, garmentsById, settings.taxRate, showToast]
   );
 
   const handleInspectTransaction = useCallback(
     async (tx: TransactionRecord) => {
-      if (!user) return;
-      const items = await fetchTransactionLineItems(user.uid, tx.id);
+      if (!activeStoreId) return;
+      const items = await fetchTransactionLineItems(activeStoreId, tx.id);
       setReceiptModal({ transaction: tx, items });
     },
-    [user]
+    [activeStoreId]
   );
 
   const handleRefundTransaction = useCallback(
     async (data: ReceiptModalData) => {
-      if (!user) return;
+      if (!activeStoreId || !canManageShop) return;
       const linkedCustomer = data.transaction.customerId
         ? ledgerParties.find((p) => p.id === data.transaction.customerId) ?? null
         : null;
       await refundSaleTransaction(
-        user.uid,
+        activeStoreId,
         data.transaction,
         data.items,
         garmentsById,
@@ -486,50 +849,52 @@ export default function App() {
       });
       showToast(`Refunded ${data.transaction.receiptNumber} and restored stock.`);
     },
-    [user, garmentsById, ledgerParties, showToast]
+    [activeStoreId, canManageShop, garmentsById, ledgerParties, showToast]
   );
 
   const handleSaveGarment = useCallback(
     async (input: GarmentInput, garmentId?: string) => {
-      if (!user) return;
+      if (!activeStoreId || !canManageShop) return;
       if (garmentId) {
         await updateGarment(garmentId, input);
         showToast(`Updated "${input.name}".`);
       } else {
-        await createGarment(user.uid, input);
+        await createGarment(activeStoreId, input);
         showToast(`Added "${input.name}" to inventory.`);
       }
     },
-    [user, showToast]
+    [activeStoreId, canManageShop, showToast]
   );
 
   const handleRestockSave = useCallback(
     async (garment: Garment, nextSizeStock: Record<string, number>) => {
+      if (!canManageShop) return;
       await adjustGarmentStock(garment, nextSizeStock);
       showToast(`Updated stock for "${garment.name}".`);
     },
-    [showToast]
+    [canManageShop, showToast]
   );
 
   const handleDeleteGarment = useCallback(
     async (garmentId: string) => {
+      if (!canManageShop) return;
       await deleteGarment(garmentId);
       setCart((prev) => prev.filter((item) => item.garmentId !== garmentId));
       showToast('Garment removed from inventory.');
     },
-    [showToast]
+    [canManageShop, showToast]
   );
 
   const handleSeedCatalog = useCallback(async () => {
-    if (!user || seeding) return;
+    if (!activeStoreId || !canManageShop || seeding) return;
     setSeeding(true);
     try {
-      await seedStarterCatalog(user.uid);
+      await seedStarterCatalog(activeStoreId);
       showToast('Added 10 starter garments to your rack.');
     } finally {
       setSeeding(false);
     }
-  }, [user, seeding, showToast]);
+  }, [activeStoreId, canManageShop, seeding, showToast]);
 
   const handleSaveSettings = useCallback(
     async (input: {
@@ -541,11 +906,11 @@ export default function App() {
       receiptFooter: string;
       lowStockThreshold: number;
     }) => {
-      if (!user) return;
+      if (!user || !isOwner) return;
       await saveStoreSettings(user.uid, Boolean(settingsDoc), input);
       showToast('Shop settings updated.');
     },
-    [user, settingsDoc, showToast]
+    [user, isOwner, settingsDoc, showToast]
   );
 
   const handleSignOut = useCallback(async () => {
@@ -603,7 +968,7 @@ export default function App() {
     { id: 'inventory', label: 'Inventory', icon: Package },
     { id: 'sales', label: 'Sales', icon: ReceiptText },
     { id: 'ledgers', label: 'Ledgers', icon: BookOpen },
-    { id: 'finance', label: 'Finance', icon: Wallet },
+    ...(canManageShop ? [{ id: 'finance' as AppView, label: 'Finance', icon: Wallet }] : []),
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
@@ -616,10 +981,10 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f8f9fa] text-slate-900">
-      {/* Top Header Bar: Menu Toggle + Shop Info + Register + Theme Switch + Date/Time */}
+      {/* Top Header Bar: Menu Toggle + Shop Info + Dashboard + Theme Switch + Date/Time */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
         <div className="flex min-h-16 items-center justify-between gap-3 px-4 py-2 sm:gap-4 sm:px-6">
-          {/* Left: Side Menu Toggle + Shop Name, Address & Phone */}
+          {/* Left: Side Menu Toggle + Shop Name, Role Badge, Address & Phone */}
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -642,11 +1007,18 @@ export default function App() {
               title={[settings.storeName, settings.address, settings.phone]
                 .filter(Boolean)
                 .join(' — ')}
-              className="flex min-w-0 max-w-[170px] flex-col text-left sm:max-w-[280px] md:max-w-[380px]"
+              className="flex min-w-0 max-w-[175px] flex-col text-left sm:max-w-[300px] md:max-w-[400px]"
             >
-              <span className="truncate font-display text-base font-bold leading-tight tracking-tight text-slate-900 sm:text-lg">
-                {settings.storeName}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="truncate font-display text-base font-bold leading-tight tracking-tight text-slate-900 sm:text-lg">
+                  {settings.storeName}
+                </span>
+                {!isOwnShop && (
+                  <span className="shrink-0 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-700">
+                    {ROLE_BADGE_LABELS[activeRole]}
+                  </span>
+                )}
+              </div>
               {(settings.address || settings.phone) && (
                 <span className="mt-0.5 truncate text-[11px] leading-tight text-slate-500">
                   {[settings.address, settings.phone].filter(Boolean).join(' · ')}
@@ -732,6 +1104,38 @@ export default function App() {
             </button>
           </div>
 
+          {/* Active Shop Switcher (shown when user has shared shop access) */}
+          {(acceptedSharedShops.length > 0 || !isOwnShop) && (
+            <div className="border-b border-slate-100 p-3">
+              <label className="mb-1.5 flex items-center gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <Store className="h-3 w-3" />
+                Active Shop
+              </label>
+              <select
+                aria-label="Switch active shop"
+                disabled={switchingShop}
+                value={isOwnShop ? '__own__' : activeStoreId}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__own__') {
+                    void handleSwitchToOwnShop();
+                  } else {
+                    const target = acceptedSharedShops.find((inv) => inv.storeId === val);
+                    if (target) void handleSwitchToSharedShop(target);
+                  }
+                }}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-900 focus:border-slate-900 focus:outline-none disabled:opacity-60"
+              >
+                <option value="__own__">My Own Shop (Owner)</option>
+                {acceptedSharedShops.map((inv) => (
+                  <option key={inv.id} value={inv.storeId}>
+                    {inv.storeName} ({ROLE_BADGE_LABELS[inv.role]})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Navigation Items */}
           <nav className="flex-1 space-y-1 overflow-y-auto p-3">
             {navItems.map((item) => {
@@ -753,7 +1157,12 @@ export default function App() {
                       active ? 'text-white' : 'text-slate-400'
                     }`}
                   />
-                  <span>{item.label}</span>
+                  <span className="flex-1">{item.label}</span>
+                  {item.id === 'settings' && pendingIncomingInvites.length > 0 && (
+                    <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                      {pendingIncomingInvites.length}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -761,23 +1170,30 @@ export default function App() {
 
           {/* Side Menu Footer */}
           <div className="border-t border-slate-100 p-3">
-            <button
-              type="button"
-              onClick={() => {
-                setEditingGarment(null);
-                setGarmentFormOpen(true);
-                if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                  setSidebarOpen(false);
-                }
-              }}
-              className="mb-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 transition-colors hover:border-slate-300 hover:bg-slate-100 whitespace-nowrap"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add New Garment</span>
-            </button>
-            <p className="truncate px-2 text-[11px] text-slate-500" title={user.email ?? ''}>
-              {user.email ?? 'Signed-in account'}
-            </p>
+            {canManageShop && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingGarment(null);
+                  setGarmentFormOpen(true);
+                  if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                    setSidebarOpen(false);
+                  }
+                }}
+                className="mb-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 transition-colors hover:border-slate-300 hover:bg-slate-100 whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add New Garment</span>
+              </button>
+            )}
+            <div className="flex items-center justify-between gap-2 px-2">
+              <p className="truncate text-[11px] text-slate-500" title={user.email ?? ''}>
+                {user.email ?? 'Signed-in account'}
+              </p>
+              <span className="shrink-0 text-[10px] font-semibold uppercase text-slate-500">
+                {ROLE_BADGE_LABELS[activeRole]}
+              </span>
+            </div>
             <button
               type="button"
               onClick={handleSignOut}
@@ -791,101 +1207,162 @@ export default function App() {
 
         {/* Active Workspace View */}
         <main className="flex min-w-0 flex-1 flex-col">
-        {activeView === 'register' && (
-          <RegisterView
-            garments={garments}
-            loadingGarments={loadingGarments}
-            settings={settings}
-            cart={cart}
-            heldOrders={heldOrders}
-            customers={customers}
-            seeding={seeding}
-            checkingOut={checkingOut}
-            onSelectGarment={handleSelectGarment}
-            onUpdateCartQty={handleUpdateCartQty}
-            onRemoveCartItem={handleRemoveCartItem}
-            onClearCart={handleClearCart}
-            onParkOrder={handleParkOrder}
-            onRecallOrder={handleRecallOrder}
-            onCheckout={handleCheckout}
-            onSeedCatalog={handleSeedCatalog}
-            onOpenAddGarment={() => {
-              setEditingGarment(null);
-              setGarmentFormOpen(true);
-            }}
-            onOpenLedgers={() => setActiveView('ledgers')}
-          />
-        )}
+          {/* Pending Shop Invitation Banner (visible immediately after invited staff signs in) */}
+          {pendingIncomingInvites.length > 0 && activeView !== 'settings' && (
+            <div className="no-print border-b border-emerald-200 bg-emerald-50 px-4 py-3 sm:px-6">
+              <div className="mx-auto flex max-w-[1440px] flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Mail className="h-4 w-4 shrink-0 text-emerald-700" />
+                  <p className="truncate text-xs text-slate-800 sm:text-sm">
+                    <strong>{pendingIncomingInvites[0].storeName}</strong> invited you to join as{' '}
+                    <strong>{ROLE_BADGE_LABELS[pendingIncomingInvites[0].role]}</strong>
+                    {pendingIncomingInvites.length > 1 &&
+                      ` (+${pendingIncomingInvites.length - 1} more)`}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={switchingShop}
+                    onClick={() => handleAcceptInvite(pendingIncomingInvites[0])}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-60 whitespace-nowrap"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Join Shop
+                  </button>
+                  <button
+                    type="button"
+                    disabled={switchingShop}
+                    onClick={() => handleDeclineInvite(pendingIncomingInvites[0])}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 whitespace-nowrap"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Decline
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
-        {activeView === 'inventory' && (
-          <InventoryView
-            garments={garments}
-            loading={loadingGarments}
-            settings={settings}
-            seeding={seeding}
-            onAddGarment={() => {
-              setEditingGarment(null);
-              setGarmentFormOpen(true);
-            }}
-            onEditGarment={(g) => {
-              setEditingGarment(g);
-              setGarmentFormOpen(true);
-            }}
-            onRestockGarment={(g) => setRestockGarment(g)}
-            onDeleteGarment={handleDeleteGarment}
-            onSeedCatalog={handleSeedCatalog}
-          />
-        )}
+          {activeView === 'register' && (
+            <RegisterView
+              garments={garments}
+              loadingGarments={loadingGarments || switchingShop}
+              settings={settings}
+              cart={cart}
+              heldOrders={heldOrders}
+              customers={customers}
+              seeding={seeding}
+              checkingOut={checkingOut}
+              onSelectGarment={handleSelectGarment}
+              onUpdateCartQty={handleUpdateCartQty}
+              onRemoveCartItem={handleRemoveCartItem}
+              onClearCart={handleClearCart}
+              onParkOrder={handleParkOrder}
+              onRecallOrder={handleRecallOrder}
+              onCheckout={handleCheckout}
+              onSeedCatalog={handleSeedCatalog}
+              onOpenAddGarment={() => {
+                if (!canManageShop) {
+                  showToast('Only the shop owner or manager can add new garments.');
+                  return;
+                }
+                setEditingGarment(null);
+                setGarmentFormOpen(true);
+              }}
+              onOpenLedgers={() => setActiveView('ledgers')}
+            />
+          )}
 
-        {activeView === 'sales' && (
-          <SalesView
-            ownerId={user.uid}
-            transactions={transactions}
-            garmentsById={garmentsById}
-            loading={loadingTransactions}
-            settings={settings}
-            onInspectTransaction={handleInspectTransaction}
-            onGoToRegister={() => setActiveView('register')}
-          />
-        )}
+          {activeView === 'inventory' && (
+            <InventoryView
+              garments={garments}
+              loading={loadingGarments || switchingShop}
+              settings={settings}
+              seeding={seeding}
+              canEdit={canManageShop}
+              onAddGarment={() => {
+                setEditingGarment(null);
+                setGarmentFormOpen(true);
+              }}
+              onEditGarment={(g) => {
+                setEditingGarment(g);
+                setGarmentFormOpen(true);
+              }}
+              onRestockGarment={(g) => setRestockGarment(g)}
+              onDeleteGarment={handleDeleteGarment}
+              onSeedCatalog={handleSeedCatalog}
+            />
+          )}
 
-        {activeView === 'ledgers' && (
-          <LedgersView
-            ownerId={user.uid}
-            parties={ledgerParties}
-            loadingParties={loadingParties}
-            settings={settings}
-            onNotify={showToast}
-            onFatalError={setFatalError}
-          />
-        )}
+          {activeView === 'sales' && (
+            <SalesView
+              ownerId={activeStoreId}
+              transactions={transactions}
+              garmentsById={garmentsById}
+              loading={loadingTransactions || switchingShop}
+              settings={settings}
+              onInspectTransaction={handleInspectTransaction}
+              onGoToRegister={() => setActiveView('register')}
+            />
+          )}
 
-        {activeView === 'finance' && (
-          <FinanceView
-            ownerId={user.uid}
-            transactions={transactions}
-            garmentsById={garmentsById}
-            expenses={expenses}
-            customCategories={customCategories}
-            staffMembers={staffMembers}
-            dailyBalances={dailyBalances}
-            loading={loadingTransactions || loadingExpenses}
-            settings={settings}
-            onNotify={showToast}
-          />
-        )}
+          {activeView === 'ledgers' && (
+            <LedgersView
+              ownerId={activeStoreId}
+              parties={ledgerParties}
+              loadingParties={loadingParties || switchingShop}
+              settings={settings}
+              canManageParties={canManageShop}
+              onNotify={showToast}
+              onFatalError={setFatalError}
+            />
+          )}
 
-        {activeView === 'settings' && (
-          <SettingsView
-            settings={settings}
-            userEmail={user.email ?? 'Signed-in account'}
-            garmentCount={garments.length}
-            seeding={seeding}
-            onSaveSettings={handleSaveSettings}
-            onSeedCatalog={handleSeedCatalog}
-            onSignOut={handleSignOut}
-          />
-        )}
+          {activeView === 'finance' && canManageShop && (
+            <FinanceView
+              ownerId={activeStoreId}
+              transactions={transactions}
+              garmentsById={garmentsById}
+              expenses={expenses}
+              customCategories={customCategories}
+              staffMembers={staffMembers}
+              dailyBalances={dailyBalances}
+              loading={loadingTransactions || loadingExpenses || switchingShop}
+              settings={settings}
+              onNotify={showToast}
+            />
+          )}
+
+          {activeView === 'settings' && (
+            <SettingsView
+              settings={settings}
+              userEmail={user.email ?? 'Signed-in account'}
+              activeRole={activeRole}
+              isOwnShop={isOwnShop}
+              garmentCount={garments.length}
+              seeding={seeding}
+              teamMembers={teamMembers}
+              sentInvites={sentInvites}
+              pendingIncomingInvites={pendingIncomingInvites}
+              acceptedSharedShops={acceptedSharedShops}
+              activeStoreId={activeStoreId}
+              switchingShop={switchingShop}
+              onSaveSettings={handleSaveSettings}
+              onSeedCatalog={handleSeedCatalog}
+              onSignOut={handleSignOut}
+              onInviteMember={handleInviteMember}
+              onUpdateMemberRole={handleUpdateMemberRole}
+              onRemoveMember={handleRemoveMember}
+              onUpdatePendingInviteRole={handleUpdatePendingInviteRole}
+              onCancelInvite={handleCancelInvite}
+              onAcceptInvite={handleAcceptInvite}
+              onDeclineInvite={handleDeclineInvite}
+              onSwitchToOwnShop={handleSwitchToOwnShop}
+              onSwitchToSharedShop={handleSwitchToSharedShop}
+              onLeaveActiveSharedShop={handleLeaveActiveSharedShop}
+            />
+          )}
         </main>
       </div>
 
@@ -902,7 +1379,7 @@ export default function App() {
         data={receiptModal}
         settings={settings}
         onClose={() => setReceiptModal(null)}
-        onRefund={handleRefundTransaction}
+        onRefund={canManageShop ? handleRefundTransaction : undefined}
       />
 
       <GarmentFormModal

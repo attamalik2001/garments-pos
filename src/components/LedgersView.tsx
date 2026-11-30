@@ -34,6 +34,7 @@ interface LedgersViewProps {
   parties: LedgerParty[];
   loadingParties: boolean;
   settings: StoreSettings;
+  canManageParties?: boolean;
   onNotify: (msg: string) => void;
   onFatalError: (err: Error) => void;
 }
@@ -55,6 +56,7 @@ export function LedgersView({
   parties,
   loadingParties,
   settings,
+  canManageParties = true,
   onNotify,
   onFatalError,
 }: LedgersViewProps) {
@@ -613,22 +615,26 @@ export function LedgersView({
                           Export CSV
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => openEditPartyModal(selectedParty)}
-                        aria-label="Edit account details"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteParty(true)}
-                        aria-label="Delete account"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      {canManageParties && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditPartyModal(selectedParty)}
+                            aria-label="Edit account details"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteParty(true)}
+                            aria-label="Delete account"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
                     </>
                   )}
                 </div>
@@ -911,16 +917,18 @@ export function LedgersView({
                               {formatSignedMoney(entry.balanceAfter, currency)}
                             </td>
                             <td className="py-3 pl-2 pr-4 text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                disabled={deletingEntryId === entry.id}
-                                onClick={() => handleDeleteEntry(entry)}
-                                title="Reverse and delete entry"
-                                aria-label="Delete entry"
-                                className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
+                              {canManageParties && (
+                                <button
+                                  type="button"
+                                  disabled={deletingEntryId === entry.id}
+                                  onClick={() => handleDeleteEntry(entry)}
+                                  title="Reverse and delete entry"
+                                  aria-label="Delete entry"
+                                  className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
                             </td>
                           </tr>
                         );
